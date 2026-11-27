@@ -21,6 +21,13 @@ export const paginationQuerySchema = z.object({
   limit: z.string().optional(),
 });
 
+export const gameHistoryQuerySchema = z.object({
+  page: z.string().optional(),
+  limit: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+
 // ── Auth ───────────────────────────────────────────────
 
 export const registerBodySchema = z.object({
@@ -164,6 +171,13 @@ export const adminAuditLogQuerySchema = z.object({
   limit: z.string().optional(),
   action: z.string().optional(),
   adminId: z.string().optional(),
+  search: z.string().max(200).optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+
+export const adminAuditLogBulkDeleteBodySchema = z.object({
+  ids: z.array(z.string().min(1).max(100)).min(1).max(100),
 });
 
 // ── Collections ────────────────────────────────────────
@@ -259,3 +273,70 @@ export const updateBotBodySchema = z.object({
     })
     .optional(),
 });
+
+// ── Crypto Wallets, Exchange & Escrow ───────────────────
+
+export const cryptoNetworkEnum = z.enum(["EVM", "SOLANA", "BITCOIN"]);
+export const currencyCodeEnum = z.enum(["USD", "KES", "USDC", "ETH", "BTC", "SOL"]);
+export const marketPairEnum = z.enum(["BTC/USDC", "ETH/USDC", "SOL/USDC", "USDC/USD", "USDC/KES"]);
+
+export const walletChallengeBodySchema = z.object({
+  network: cryptoNetworkEnum,
+  address: z.string().min(10).max(128),
+  chainId: z.number().int().positive().optional(),
+});
+
+export const connectExternalWalletBodySchema = z.object({
+  network: cryptoNetworkEnum,
+  address: z.string().min(10).max(128),
+  chainId: z.number().int().positive().optional(),
+  label: z.string().max(60).optional(),
+  nonce: z.string().min(8).max(128).optional(),
+  signature: z.string().min(20).max(512).optional(),
+});
+
+export const escrowDepositBodySchema = z.object({
+  network: cryptoNetworkEnum,
+  currency: currencyCodeEnum,
+  amount: z.string().min(1).max(32),
+  externalWalletId: z.string().min(1).max(100).optional(),
+  fromAddress: z.string().min(10).max(128).optional(),
+  txHash: z.string().min(10).max(128),
+});
+
+export const escrowWithdrawalBodySchema = z.object({
+  network: cryptoNetworkEnum,
+  currency: currencyCodeEnum,
+  amount: z.string().min(1).max(32),
+  externalWalletId: z.string().min(1).max(100),
+});
+
+export const createExchangeOrderBodySchema = z.object({
+  pair: marketPairEnum,
+  side: z.enum(["BUY", "SELL"]),
+  orderType: z.enum(["MARKET", "LIMIT"]),
+  amount: z.string().min(1).max(32),
+  limitPrice: z.string().min(1).max(32).optional(),
+});
+
+export const adminEscrowConfigBodySchema = z.object({
+  evmAddress: z.string().max(128).optional(),
+  solanaAddress: z.string().max(128).optional(),
+  bitcoinAddress: z.string().max(128).optional(),
+  exchangeFeeBps: z.number().int().min(0).max(500).optional(),
+});
+
+export const adminEscrowActionBodySchema = z.object({
+  txHash: z.string().max(128).optional(),
+  adminNote: z.string().max(500).optional(),
+});
+
+export const adminEscrowManualBodySchema = z.object({
+  userId: z.string().min(1).max(100),
+  currency: currencyCodeEnum,
+  action: z.enum(["CREDIT_FROM_ESCROW", "DISBURSE_FROM_USER"]),
+  amount: z.string().min(1).max(32),
+  txHash: z.string().max(128).optional(),
+  adminNote: z.string().max(500).optional(),
+});
+

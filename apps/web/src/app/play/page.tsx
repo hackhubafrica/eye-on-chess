@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import api from "../../lib/api";
 import { useAuthStore } from "../../stores/auth";
 import { connectSocket, disconnectSocket } from "../../lib/socket";
 import { useOnlineStatus } from "../../lib/useOnlineStatus";
@@ -11,12 +12,15 @@ import { useInstallPrompt } from "../../lib/useInstallPrompt";
 import ActivityFeed from "../../components/ActivityFeed";
 import ChallengePopup from "../../components/ChallengePopup";
 import ErrorBoundary from "../../components/ErrorBoundary";
+import WinLossDrawPieCard from "../../components/stats/WinLossDrawPieCard";
 
 export default function PlayPage() {
   const router = useRouter();
   const { user, isLoading, fetchMe, logout } = useAuthStore();
   const isOnline = useOnlineStatus();
   const { canInstall, install } = useInstallPrompt();
+  const [record, setRecord] = useState<{ wins: number; losses: number; draws: number } | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
 
   useEffect(() => {
     if (!user) fetchMe();
@@ -35,6 +39,30 @@ export default function PlayPage() {
       return () => disconnectSocket();
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!user || !isOnline) return;
+    let active = true;
+    setStatsLoading(true);
+    api
+      .get("/api/v1/stats")
+      .then(({ data }) => {
+        if (active && data?.record) {
+          setRecord({
+            wins: data.record.wins ?? 0,
+            losses: data.record.losses ?? 0,
+            draws: data.record.draws ?? 0,
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setStatsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, isOnline]);
 
   if (isLoading) {
     return (
@@ -82,11 +110,23 @@ export default function PlayPage() {
               href="/wallet"
               className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded font-medium transition-colors"
             >
-              Wallet
+              Wallet & External Custody
             </Link>
           ) : (
             <span className="px-4 py-2 bg-gray-800 rounded font-medium text-gray-500 cursor-not-allowed">
-              Wallet
+              Wallet & External Custody
+            </span>
+          )}
+          {isOnline ? (
+            <Link
+              href="/exchange"
+              className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded font-medium transition-colors"
+            >
+              Market Exchange
+            </Link>
+          ) : (
+            <span className="px-4 py-2 bg-gray-800 rounded font-medium text-gray-500 cursor-not-allowed">
+              Market Exchange
             </span>
           )}
           {isOnline ? (
@@ -169,12 +209,20 @@ export default function PlayPage() {
           </Link>
           {user.role === "ADMIN" &&
             (isOnline ? (
-              <a
-                href={process.env.NEXT_PUBLIC_ADMIN_URL || "#"}
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded font-medium transition-colors"
-              >
-                Admin Panel
-              </a>
+              <>
+                <Link
+                  href="/escrow"
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 rounded font-medium transition-colors"
+                >
+                  Escrow Management
+                </Link>
+                <a
+                  href={process.env.NEXT_PUBLIC_ADMIN_URL || "#"}
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 rounded font-medium transition-colors"
+                >
+                  Admin Panel
+                </a>
+              </>
             ) : (
               <span className="px-4 py-2 bg-gray-800 rounded font-medium text-gray-500 cursor-not-allowed">
                 Admin Panel
@@ -195,6 +243,19 @@ export default function PlayPage() {
           <span className="px-4 py-2 bg-gray-800 rounded font-medium text-gray-500 cursor-not-allowed inline-block">
             Log Out
           </span>
+        )}
+
+        {/* Win / Loss / Draw Summary */}
+        {isOnline && (statsLoading || record !== null) && (
+          <div className="mt-6">
+            <WinLossDrawPieCard
+              title="Game Record"
+              wins={record?.wins ?? 0}
+              losses={record?.losses ?? 0}
+              draws={record?.draws ?? 0}
+              loading={statsLoading}
+            />
+          </div>
         )}
 
         {/* Activity feed */}

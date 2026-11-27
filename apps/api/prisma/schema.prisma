@@ -123,7 +123,11 @@ model User {
   gameNotes           GameNote[]
   wallet              Wallet?
   deposits            Deposit[]
-  challengesCreated   Game[]           @relation("GameChallengeCreator")
+  challengesCreated   Game[]             @relation("GameChallengeCreator")
+  externalWallets     ExternalWallet[]
+  currencyBalances    CurrencyBalance[]
+  escrowTransfers     EscrowTransfer[]
+  exchangeOrders      ExchangeOrder[]
 }
 
 model RefreshToken {
@@ -407,4 +411,111 @@ model BotProfile {
 
   @@index([elo])
   @@index([category])
+}
+
+model ExternalWallet {
+  id                 String    @id @default(cuid())
+  userId             String
+  network            String
+  chainId            Int?
+  address            String
+  label              String?
+  verified           Boolean   @default(false)
+  verificationMethod String    @default("ADDRESS_ONLY")
+  lastUsedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  escrowTransfers EscrowTransfer[]
+
+  @@unique([userId, network, address])
+  @@index([userId])
+}
+
+model CurrencyBalance {
+  id            String   @id @default(cuid())
+  userId        String
+  currency      String
+  balanceAtomic BigInt   @default(0)
+  heldAtomic    BigInt   @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, currency])
+  @@index([userId])
+}
+
+model CurrencyLedgerEntry {
+  id             String   @id @default(cuid())
+  userId         String?
+  accountScope   String
+  currency       String
+  amountAtomic   BigInt
+  type           String
+  referenceId    String?
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([userId, currency, createdAt])
+}
+
+model EscrowTreasuryConfig {
+  id               String   @id @default("singleton")
+  evmAddress       String   @default("")
+  solanaAddress    String   @default("")
+  bitcoinAddress   String   @default("")
+  exchangeFeeBps   Int      @default(10)
+  updatedByAdminId String?
+  updatedAt        DateTime @updatedAt
+}
+
+model EscrowTransfer {
+  id                 String    @id @default(cuid())
+  userId             String
+  externalWalletId   String?
+  direction          String
+  network            String
+  currency           String
+  amountAtomic       BigInt
+  fromAddress        String
+  toAddress          String
+  txHash             String?
+  status             String    @default("PENDING_RECEIPT")
+  adminNote          String?
+  processedByAdminId String?
+  idempotencyKey     String    @unique
+  createdAt          DateTime  @default(now())
+  processedAt        DateTime?
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  externalWallet ExternalWallet? @relation(fields: [externalWalletId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model ExchangeOrder {
+  id                   String    @id @default(cuid())
+  userId               String
+  pair                 String
+  baseCurrency         String
+  quoteCurrency        String
+  side                 String
+  orderType            String
+  baseAmountAtomic     BigInt
+  quoteAmountAtomic    BigInt
+  executionPriceScaled BigInt
+  feeAtomic            BigInt
+  status               String    @default("FILLED")
+  idempotencyKey       String    @unique
+  createdAt            DateTime  @default(now())
+  filledAt             DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([pair, status])
 }

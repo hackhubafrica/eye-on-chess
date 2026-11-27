@@ -538,6 +538,46 @@ describe("gameRoutes", () => {
       expect(body.pagination.total).toBe(1);
     });
 
+    it("filters game history by from and to date bounds", async () => {
+      const prisma = getPrisma();
+      prisma.game.findMany.mockResolvedValue([]);
+      prisma.game.count.mockResolvedValue(0);
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/games/history?from=2026-11-01&to=2026-11-15",
+        headers: authHeader(),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(prisma.game.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            createdAt: {
+              gte: new Date("2026-11-01T00:00:00.000Z"),
+              lte: new Date("2026-11-15T23:59:59.999Z"),
+            },
+          }),
+        })
+      );
+    });
+
+    it("returns 400 for invalid date parameters or inverted range", async () => {
+      const invalidRes = await app.inject({
+        method: "GET",
+        url: "/games/history?from=not-a-date",
+        headers: authHeader(),
+      });
+      expect(invalidRes.statusCode).toBe(400);
+
+      const invertedRes = await app.inject({
+        method: "GET",
+        url: "/games/history?from=2026-11-20&to=2026-11-10",
+        headers: authHeader(),
+      });
+      expect(invertedRes.statusCode).toBe(400);
+    });
+
     it("returns 401 without auth", async () => {
       const res = await app.inject({
         method: "GET",

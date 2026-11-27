@@ -8,6 +8,7 @@ import { useAuthStore } from "../../stores/auth";
 import { Skeleton } from "@eyeonchess/ui";
 import RatingChart from "../../components/stats/RatingChart";
 import RecordBar from "../../components/stats/RecordBar";
+import WinLossDrawPieCard from "../../components/stats/WinLossDrawPieCard";
 import OpeningsTable from "../../components/stats/OpeningsTable";
 import AccuracyCard from "../../components/stats/AccuracyCard";
 import StreakBadge from "../../components/stats/StreakBadge";
@@ -112,6 +113,14 @@ export default function StatsPage() {
           <>
             {/* Rating Chart */}
             <RatingChart history={stats.rating.history} />
+
+            {/* Win/Loss/Draw Donut Summary */}
+            <WinLossDrawPieCard
+              title="Win / Loss / Draw Breakdown"
+              wins={stats.record.wins}
+              losses={stats.record.losses}
+              draws={stats.record.draws}
+            />
 
             {/* Win/Loss/Draw Records */}
             <div className="bg-gray-800 rounded-lg p-4 space-y-3">

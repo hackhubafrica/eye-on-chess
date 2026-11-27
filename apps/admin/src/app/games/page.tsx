@@ -161,6 +161,23 @@ export default function AdminGamesPage() {
 
           {/* Mobile cards */}
           <div className="lg:hidden space-y-3">
+            <div
+              className="grid grid-cols-4 gap-2 bg-gray-900 rounded-lg p-3"
+              aria-label="Game status summary"
+            >
+              {(["WAITING", "ACTIVE", "COMPLETED", "ABORTED"] as const).map((status) => (
+                <div key={status} className="text-center">
+                  <span
+                    className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium ${STATUS_COLORS[status]}`}
+                  >
+                    {status}
+                  </span>
+                  <p className="text-sm font-bold mt-1">
+                    {games.filter((g) => g.status === status).length}
+                  </p>
+                </div>
+              ))}
+            </div>
             {games.map((g) => (
               <div key={g.id} className="bg-gray-900 rounded-lg p-4">
                 <div className="flex justify-between items-start mb-2">

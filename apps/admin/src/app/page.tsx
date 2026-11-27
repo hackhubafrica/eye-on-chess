@@ -307,22 +307,39 @@ export default function AdminDashboard() {
           )}
         </div>
 
-        {/* Recent Admin Actions */}
-        <div className="bg-gray-900 rounded-lg p-4">
-          <h3 className="text-sm font-semibold text-gray-400 mb-3">Recent Admin Actions</h3>
+        {/* Recent Audit */}
+        <div className="bg-gray-900 border border-gray-800 rounded-lg p-4 min-w-0">
+          <h3 className="text-sm font-semibold text-gray-400 mb-3">Recent Audit</h3>
           {recentAudit.length === 0 ? (
             <p className="text-gray-500 text-sm">No actions yet</p>
           ) : (
-            <div className="space-y-2">
-              {recentAudit.map((entry, i) => (
-                <div key={i} className="text-xs">
-                  <span className="text-gray-300">{entry.action}</span>
-                  <span className="text-gray-500">
-                    {" "}
-                    by {entry.admin} &middot; {timeAgo(entry.createdAt)}
-                  </span>
-                </div>
-              ))}
+            <div className="overflow-x-auto" aria-label="Recent audit table">
+              <table className="w-full min-w-[380px] text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-800 text-gray-400">
+                    <th scope="col" className="pb-2 pr-4 font-medium whitespace-nowrap">
+                      Action
+                    </th>
+                    <th scope="col" className="pb-2 pr-4 font-medium whitespace-nowrap">
+                      Admin
+                    </th>
+                    <th scope="col" className="pb-2 text-right font-medium whitespace-nowrap">
+                      Time
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-800/70">
+                  {recentAudit.map((entry, i) => (
+                    <tr key={i}>
+                      <td className="py-2 pr-4 text-gray-200 whitespace-nowrap">{entry.action}</td>
+                      <td className="py-2 pr-4 text-gray-400 whitespace-nowrap">{entry.admin}</td>
+                      <td className="py-2 text-right text-gray-400 whitespace-nowrap tabular-nums">
+                        {timeAgo(entry.createdAt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

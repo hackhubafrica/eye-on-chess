@@ -32,5 +32,9 @@
     "apps/*",
     "packages/*",
     "tooling/*"
-  ]
+  ],
+  "dependencies": {
+    "recharts": "^3.11.1",
+    "viem": "^2.58.8"
+  }
 }

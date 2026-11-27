@@ -18,6 +18,7 @@ import { detectGameEnd } from "../lib/gameHelpers.js";
 import { InsufficientWalletFundsError, lockGameStake, settleGameEscrow } from "../lib/wallet.js";
 import {
   apiError,
+  VALIDATION_FAILED,
   GAME_SELF_CHALLENGE,
   GAME_NOT_FRIENDS,
   GAME_NOT_FOUND,
@@ -39,8 +40,43 @@ import {
   createBotGameBodySchema,
   makeMoveBodySchema,
   syncOfflineGameBodySchema,
+  gameHistoryQuerySchema,
   idParamSchema,
 } from "../lib/schemas.js";
+
+function parseHistoryDateBound(value: string, bound: "start" | "end"): Date | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const parsed =
+      bound === "start"
+        ? new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0))
+        : new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+
+    if (
+      parsed.getUTCFullYear() !== year ||
+      parsed.getUTCMonth() !== month - 1 ||
+      parsed.getUTCDate() !== day
+    ) {
+      return null;
+    }
+    return parsed;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T.+/.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+
+  return null;
+}
 
 /** Register game routes (create, challenge, join, move, bot games). */
 export async function gameRoutes(app: FastifyInstance) {
@@ -347,10 +383,43 @@ export async function gameRoutes(app: FastifyInstance) {
 
   // Get user's game history
   app.get<{
-    Querystring: { page?: string; limit?: string };
-  }>("/games/history", async (request) => {
+    Querystring: { page?: string; limit?: string; from?: string; to?: string };
+  }>("/games/history", { schema: { querystring: gameHistoryQuerySchema } }, async (request, reply) => {
     const userId = request.user.userId;
     const { page, limit, skip, take } = parsePagination(request.query);
+    const { from, to } = request.query;
+
+    let fromDate: Date | undefined;
+    let toDate: Date | undefined;
+
+    if (from && from.trim() !== "") {
+      const parsed = parseHistoryDateBound(from, "start");
+      if (!parsed) {
+        return apiError(reply, 400, VALIDATION_FAILED, "Invalid 'from' date parameter");
+      }
+      fromDate = parsed;
+    }
+
+    if (to && to.trim() !== "") {
+      const parsed = parseHistoryDateBound(to, "end");
+      if (!parsed) {
+        return apiError(reply, 400, VALIDATION_FAILED, "Invalid 'to' date parameter");
+      }
+      toDate = parsed;
+    }
+
+    if (fromDate && toDate && fromDate > toDate) {
+      return apiError(
+        reply,
+        400,
+        VALIDATION_FAILED,
+        "Start date must be before or equal to end date"
+      );
+    }
+
+    const createdAtFilter: { gte?: Date; lte?: Date } = {};
+    if (fromDate) createdAtFilter.gte = fromDate;
+    if (toDate) createdAtFilter.lte = toDate;
 
     const where = {
       status: { in: ["COMPLETED" as const, "ABORTED" as const] },
@@ -359,6 +428,7 @@ export async function gameRoutes(app: FastifyInstance) {
       NOT: {
         AND: [{ isVsBot: true }, { status: "ABORTED" as const }, { pgn: "" }],
       },
+      ...(fromDate || toDate ? { createdAt: createdAtFilter } : {}),
     };
 
     const [games, total] = await Promise.all([

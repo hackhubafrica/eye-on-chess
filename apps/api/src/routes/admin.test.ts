@@ -573,5 +573,285 @@ describe("adminRoutes", () => {
       expect(body.logs).toHaveLength(1);
       expect(body.pagination.total).toBe(1);
     });
+
+    it("filters audit logs by adminId", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.auditLog.findMany.mockResolvedValue([]);
+      prisma.auditLog.count.mockResolvedValue(0);
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/admin/audit-log?adminId=admin-2",
+        headers: authHeader(ADMIN_USER),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { adminId: "admin-2" },
+        })
+      );
+    });
+
+    it("filters audit logs by targetId or details search", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.auditLog.findMany.mockResolvedValue([]);
+      prisma.auditLog.count.mockResolvedValue(0);
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/admin/audit-log?search=user-123",
+        headers: authHeader(ADMIN_USER),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { targetId: { contains: "user-123", mode: "insensitive" } },
+              { details: { contains: "user-123", mode: "insensitive" } },
+            ],
+          },
+        })
+      );
+    });
+
+    it("filters audit logs by from and to date bounds", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.auditLog.findMany.mockResolvedValue([]);
+      prisma.auditLog.count.mockResolvedValue(0);
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/admin/audit-log?from=2026-11-01&to=2026-11-15",
+        headers: authHeader(ADMIN_USER),
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(prisma.auditLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            createdAt: {
+              gte: new Date("2026-11-01T00:00:00.000Z"),
+              lte: new Date("2026-11-15T23:59:59.999Z"),
+            },
+          },
+        })
+      );
+    });
+
+    it("returns 400 for invalid or inverted audit log date bounds", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+
+      const invalidRes = await app.inject({
+        method: "GET",
+        url: "/admin/audit-log?from=invalid-date",
+        headers: authHeader(ADMIN_USER),
+      });
+      expect(invalidRes.statusCode).toBe(400);
+
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      const invertedRes = await app.inject({
+        method: "GET",
+        url: "/admin/audit-log?from=2026-11-20&to=2026-11-10",
+        headers: authHeader(ADMIN_USER),
+      });
+      expect(invertedRes.statusCode).toBe(400);
+    });
+  });
+
+  describe("GET /admin/audit-log/metrics", () => {
+    it("returns 24-hour events per hour and top admin actions", async () => {
+      const prisma = getPrisma();
+      const now = new Date();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.auditLog.findMany.mockResolvedValue([
+        { action: "user.update", adminId: "admin-1", createdAt: now },
+        { action: "user.update", adminId: "admin-2", createdAt: now },
+        { action: "settings.update", adminId: "admin-1", createdAt: now },
+      ]);
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/admin/audit-log/metrics",
+        headers: authHeader(ADMIN_USER),
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body);
+      expect(body.totalEvents24h).toBe(3);
+      expect(body.activeAdmins24h).toBe(2);
+      expect(body.eventsPerHour).toHaveLength(24);
+      expect(body.topActions).toEqual([
+        { action: "user.update", count: 2 },
+        { action: "settings.update", count: 1 },
+      ]);
+    });
+  });
+
+  describe("POST /admin/audit-log/bulk-delete", () => {
+    it("deletes selected audit log entries by ID", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.auditLog.deleteMany.mockResolvedValue({ count: 2 });
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/admin/audit-log/bulk-delete",
+        headers: adminHeaders(),
+        payload: { ids: ["al-1", "al-2", "al-1"] },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body)).toEqual({ deletedCount: 2 });
+      expect(prisma.auditLog.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ["al-1", "al-2"] } },
+      });
+    });
+
+    it("returns 400 when ids array is empty", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/admin/audit-log/bulk-delete",
+        headers: adminHeaders(),
+        payload: { ids: [] },
+      });
+
+      expect(res.statusCode).toBe(400);
+    });
+  });
+
+  describe("Admin Escrow Management", () => {
+    it("updates escrow receiving configuration", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.escrowTreasuryConfig.upsert.mockResolvedValue({
+        id: "singleton",
+        evmAddress: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        solanaAddress: "",
+        bitcoinAddress: "",
+        exchangeFeeBps: 15,
+      });
+
+      const res = await app.inject({
+        method: "PATCH",
+        url: "/admin/escrow/config",
+        headers: adminHeaders(),
+        payload: {
+          evmAddress: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+          exchangeFeeBps: 15,
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body).config.evmAddress).toBe(
+        "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+      );
+    });
+
+    it("confirms incoming deposit receipt into escrow and credits user balance", async () => {
+      const prisma = getPrisma();
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.escrowTransfer.findUnique
+        .mockResolvedValueOnce({
+          id: "tr-dep-1",
+          userId: "u-1",
+          direction: "DEPOSIT_TO_ESCROW",
+          network: "EVM",
+          currency: "USDC",
+          amountAtomic: 500_000_000n,
+          txHash: `0x${"cd".repeat(32)}`,
+          status: "PENDING_RECEIPT",
+          adminNote: null,
+        })
+        .mockResolvedValueOnce({
+          id: "tr-dep-1",
+          userId: "u-1",
+          direction: "DEPOSIT_TO_ESCROW",
+          network: "EVM",
+          currency: "USDC",
+          amountAtomic: 500_000_000n,
+          txHash: `0x${"cd".repeat(32)}`,
+          status: "RECEIVED",
+          adminNote: "Verified on-chain",
+        });
+      prisma.escrowTransfer.updateMany.mockResolvedValue({ count: 1 });
+      prisma.currencyBalance.upsert.mockResolvedValue({ id: "cb-1" });
+      prisma.currencyBalance.updateMany.mockResolvedValue({ count: 1 });
+      prisma.currencyLedgerEntry.findUnique.mockResolvedValue(null);
+      prisma.currencyLedgerEntry.create.mockResolvedValue({ id: "cle-1" });
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/admin/escrow/transfers/tr-dep-1/receive",
+        headers: adminHeaders(),
+        payload: { adminNote: "Verified on-chain" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body).transfer.status).toBe("RECEIVED");
+      expect(prisma.currencyBalance.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { balanceAtomic: { increment: 500_000_000n } },
+        })
+      );
+    });
+
+    it("disburses funds from escrow and consumes held balance", async () => {
+      const prisma = getPrisma();
+      const payoutHash = `0x${"ef".repeat(32)}`;
+      prisma.user.findUnique.mockResolvedValueOnce({ role: "ADMIN", active: true });
+      prisma.escrowTransfer.findUnique
+        .mockResolvedValueOnce({
+          id: "tr-wdr-1",
+          userId: "u-1",
+          direction: "DISBURSEMENT_FROM_ESCROW",
+          network: "EVM",
+          currency: "USDC",
+          amountAtomic: 200_000_000n,
+          toAddress: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+          status: "PENDING_DISBURSEMENT",
+          adminNote: null,
+        })
+        .mockResolvedValueOnce({
+          id: "tr-wdr-1",
+          userId: "u-1",
+          direction: "DISBURSEMENT_FROM_ESCROW",
+          network: "EVM",
+          currency: "USDC",
+          amountAtomic: 200_000_000n,
+          toAddress: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+          txHash: payoutHash,
+          status: "DISBURSED",
+          adminNote: "Paid",
+        });
+      prisma.escrowTransfer.updateMany.mockResolvedValue({ count: 1 });
+      prisma.currencyBalance.updateMany.mockResolvedValue({ count: 1 });
+      prisma.currencyLedgerEntry.findUnique.mockResolvedValue(null);
+      prisma.currencyLedgerEntry.create.mockResolvedValue({ id: "cle-2" });
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/admin/escrow/transfers/tr-wdr-1/disburse",
+        headers: adminHeaders(),
+        payload: { txHash: payoutHash, adminNote: "Paid" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(JSON.parse(res.body).transfer.status).toBe("DISBURSED");
+      expect(prisma.currencyBalance.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { heldAtomic: { decrement: 200_000_000n } },
+        })
+      );
+    });
   });
 });

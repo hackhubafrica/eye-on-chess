@@ -105,7 +105,47 @@ const mockPrismaClient: Record<string, unknown> = {
   gameEscrow: {
     create: vi.fn(),
     findUnique: vi.fn(),
+    findMany: vi.fn().mockResolvedValue([]),
     update: vi.fn(),
+  },
+  externalWallet: {
+    findUnique: vi.fn(),
+    findFirst: vi.fn(),
+    findMany: vi.fn().mockResolvedValue([]),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    upsert: vi.fn(),
+  },
+  currencyBalance: {
+    findUnique: vi.fn(),
+    findMany: vi.fn().mockResolvedValue([]),
+    upsert: vi.fn(),
+    updateMany: vi.fn(),
+  },
+  currencyLedgerEntry: {
+    findUnique: vi.fn(),
+    findMany: vi.fn().mockResolvedValue([]),
+    create: vi.fn(),
+  },
+  escrowTreasuryConfig: {
+    findUnique: vi.fn(),
+    upsert: vi.fn(),
+  },
+  escrowTransfer: {
+    findUnique: vi.fn(),
+    findMany: vi.fn().mockResolvedValue([]),
+    create: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
+    count: vi.fn().mockResolvedValue(0),
+  },
+  exchangeOrder: {
+    findUnique: vi.fn(),
+    findMany: vi.fn().mockResolvedValue([]),
+    create: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
   },
   siteSettings: {
     findUnique: vi.fn(),
@@ -115,6 +155,7 @@ const mockPrismaClient: Record<string, unknown> = {
     create: vi.fn(),
     findMany: vi.fn(),
     count: vi.fn(),
+    deleteMany: vi.fn(),
   },
   botProfile: {
     findUnique: vi.fn(),
