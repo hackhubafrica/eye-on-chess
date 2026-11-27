@@ -1,5 +1,5 @@
 import { FastifyInstance } from "fastify";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { signAccessToken, generateRefreshToken, hashToken } from "../lib/jwt.js";

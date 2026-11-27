@@ -14,7 +14,7 @@
  * Idempotent — safe to run multiple times.
  */
 import { PrismaClient } from "@prisma/client";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { Chess } from "chess.js";
 
 const prisma = new PrismaClient();

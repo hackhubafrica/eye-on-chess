@@ -1,31 +1,140 @@
-import Redis from "ioredis";
-import { logger } from "./logger.js";
+// MOCKED — in-memory, data lost on container sleep
+const store = new Map<string, unknown>();
+const sets = new Map<string, Set<string>>();
+const lists = new Map<string, string[]>();
 
-const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
-const ONLINE_TTL = 30; // seconds
+interface MockPipeline {
+  incr: (k: string) => MockPipeline;
+  expire: (k: string, _ttl: number) => MockPipeline;
+  exists: (k: string) => MockPipeline;
+  set: (k: string, v: string) => MockPipeline;
+  del: (k: string) => MockPipeline;
+  sadd: (k: string, v: string) => MockPipeline;
+  srem: (k: string, v: string) => MockPipeline;
+  exec: () => Promise<[null, unknown][]>;
+}
 
-/**
- * Shared Redis client instance with reconnect strategy.
- * - Retries individual commands up to 3 times before throwing.
- * - Reconnects with exponential backoff (200ms → 5s cap).
- * - Gives up reconnecting after 10 failed attempts.
- * - Reconnects on READONLY errors (Redis failover).
- */
-export const redis = new Redis(REDIS_URL, {
-  maxRetriesPerRequest: 3,
-  retryStrategy(times) {
-    if (times > 10) {
-      logger.error({ attempts: times }, "redis: giving up reconnecting");
-      return null;
+export const redis = {
+  get: async (k: string): Promise<string | null> => {
+    const val = store.get(k);
+    return val !== undefined ? String(val) : null;
+  },
+  set: async (k: string, v: string, ...args: unknown[]): Promise<"OK" | null> => {
+    if (args.includes("NX") && store.has(k)) return null;
+    store.set(k, v);
+    return "OK";
+  },
+  setex: async (k: string, _ttl: number, v: string): Promise<"OK"> => {
+    store.set(k, v);
+    return "OK";
+  },
+  del: async (...keys: string[]): Promise<number> => {
+    let count = 0;
+    for (const k of keys) {
+      if (store.delete(k)) count++;
+      lists.delete(k);
+      sets.delete(k);
     }
-    const delay = Math.min(times * 200, 5000);
-    logger.warn({ delay, attempt: times }, "redis: reconnecting");
-    return delay;
+    return count;
   },
-  reconnectOnError(err) {
-    return err.message.includes("READONLY");
+  incr: async (k: string): Promise<number> => {
+    const n = Number(store.get(k) || 0) + 1;
+    store.set(k, String(n));
+    return n;
   },
-});
+  expire: async (_k: string, _ttl: number): Promise<number> => 1,
+  exists: async (k: string): Promise<number> => (store.has(k) ? 1 : 0),
+  keys: async (pattern: string): Promise<string[]> => {
+    const prefix = pattern.replace(/\*$/, "");
+    return Array.from(store.keys()).filter((k) => k.startsWith(prefix));
+  },
+  llen: async (k: string): Promise<number> => lists.get(k)?.length ?? 0,
+  lpop: async (k: string): Promise<string | null> => lists.get(k)?.shift() ?? null,
+  lpush: async (k: string, ...vals: string[]): Promise<number> => {
+    const list = lists.get(k) ?? [];
+    list.unshift(...vals);
+    lists.set(k, list);
+    return list.length;
+  },
+  rpush: async (k: string, ...vals: string[]): Promise<number> => {
+    const list = lists.get(k) ?? [];
+    list.push(...vals);
+    lists.set(k, list);
+    return list.length;
+  },
+  smembers: async (k: string): Promise<string[]> => Array.from(sets.get(k) ?? []),
+  sadd: async (k: string, ...vals: string[]): Promise<number> => {
+    const s = sets.get(k) ?? new Set<string>();
+    let added = 0;
+    for (const v of vals) {
+      if (!s.has(v)) {
+        s.add(v);
+        added++;
+      }
+    }
+    sets.set(k, s);
+    return added;
+  },
+  srem: async (k: string, ...vals: string[]): Promise<number> => {
+    const s = sets.get(k);
+    if (!s) return 0;
+    let removed = 0;
+    for (const v of vals) {
+      if (s.delete(v)) removed++;
+    }
+    return removed;
+  },
+  ping: async (): Promise<string> => "PONG",
+  quit: async (): Promise<"OK"> => "OK",
+  pipeline: (): MockPipeline => {
+    const ops: (() => unknown)[] = [];
+    const p: MockPipeline = {
+      incr: (k) => {
+        ops.push(() => {
+          const n = Number(store.get(k) || 0) + 1;
+          store.set(k, String(n));
+          return n;
+        });
+        return p;
+      },
+      expire: () => {
+        ops.push(() => 1);
+        return p;
+      },
+      exists: (k) => {
+        ops.push(() => (store.has(k) ? 1 : 0));
+        return p;
+      },
+      set: (k, v) => {
+        ops.push(() => {
+          store.set(k, v);
+          return "OK";
+        });
+        return p;
+      },
+      del: (k) => {
+        ops.push(() => (store.delete(k) ? 1 : 0));
+        return p;
+      },
+      sadd: (k, v) => {
+        ops.push(() => {
+          const s = sets.get(k) ?? new Set<string>();
+          const had = s.has(v);
+          s.add(v);
+          sets.set(k, s);
+          return had ? 0 : 1;
+        });
+        return p;
+      },
+      srem: (k, v) => {
+        ops.push(() => (sets.get(k)?.delete(v) ? 1 : 0));
+        return p;
+      },
+      exec: async () => ops.map((fn) => [null, fn()]),
+    };
+    return p;
+  },
+};
 
 function onlineKey(userId: string) {
   return `online:${userId}`;
@@ -36,7 +145,7 @@ function onlineKey(userId: string) {
  * @param userId - The user to mark online.
  */
 export async function setOnline(userId: string) {
-  await redis.setex(onlineKey(userId), ONLINE_TTL, "1");
+  await redis.setex(onlineKey(userId), 30, "1");
 }
 
 /**

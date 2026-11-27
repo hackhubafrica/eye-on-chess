@@ -23,7 +23,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@eyeonchess/chess": "workspace:*",
+    "@eyeonchess/chess": "*",
     "@fastify/compress": "^8.3.1",
     "@fastify/cookie": "^11.0.2",
     "@fastify/cors": "^10",
@@ -32,7 +32,7 @@
     "@fastify/swagger": "^9.7.0",
     "@fastify/swagger-ui": "^5.2.5",
     "@prisma/client": "^6.19.2",
-    "bcrypt": "^6.0.0",
+    "bcryptjs": "^2.4.3",
     "chess.js": "^1.4.0",
     "fastify": "^5",
     "fastify-metrics": "^12.1.0",
@@ -47,7 +47,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@types/bcrypt": "^6.0.0",
+    "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22",
     "@types/supertest": "^7.2.0",

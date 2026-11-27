@@ -13,9 +13,9 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@eyeonchess/api-client": "workspace:*",
-    "@eyeonchess/chess": "workspace:*",
-    "@eyeonchess/ui": "workspace:*",
+    "@eyeonchess/api-client": "*",
+    "@eyeonchess/chess": "*",
+    "@eyeonchess/ui": "*",
     "axios": "^1.13.6",
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1",

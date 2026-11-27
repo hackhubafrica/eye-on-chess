@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@eyeonchess/api-client": "workspace:*",
-    "@eyeonchess/ui": "workspace:*",
+    "@eyeonchess/api-client": "*",
+    "@eyeonchess/ui": "*",
     "axios": "^1.13.6",
     "next": "^14",
     "react": "^18",

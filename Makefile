@@ -147,19 +147,19 @@ dev-logs-redis: ## Tail dev Redis logs
 
 # ── Database ─────────────────────────────────────────────
 db-migrate: ## Run Prisma migrations (dev compose)
-	$(DEV_COMPOSE) exec api pnpm --filter @eyeonchess/api run db:migrate
+	$(DEV_COMPOSE) exec api npm run db:migrate --workspace=@eyeonchess/api
 
 db-seed: ## Run database seed (dev compose)
-	$(DEV_COMPOSE) exec api pnpm --filter @eyeonchess/api run db:seed
+	$(DEV_COMPOSE) exec api npm run db:seed --workspace=@eyeonchess/api
 
 seed-demo: ## Populate DB with demo data (10 users, friendships, games, collection)
-	$(DEV_COMPOSE) exec api pnpm --filter @eyeonchess/api run db:seed-demo
+	$(DEV_COMPOSE) exec api npm run db:seed-demo --workspace=@eyeonchess/api
 
 seed-bots: ## Seed/reseed bot personalities from shared definitions
-	$(DEV_COMPOSE) exec api pnpm --filter @eyeonchess/api run db:seed-bots
+	$(DEV_COMPOSE) exec api npm run db:seed-bots --workspace=@eyeonchess/api
 
 db-studio: ## Open Prisma Studio (requires: make dev-up)
-	DATABASE_URL=postgresql://postgres:$${POSTGRES_PASSWORD}@localhost:5432/eyeonchess pnpm --filter @eyeonchess/api exec prisma studio
+	DATABASE_URL=postgresql://postgres:$${POSTGRES_PASSWORD}@localhost:5432/eyeonchess npx --workspace=@eyeonchess/api prisma studio
 
 db-reset: ## Reset database (WARNING: destroys all data)
 	@echo "This will destroy all data. Press Ctrl+C to cancel."
@@ -194,43 +194,43 @@ clean-all: ## Remove everything: containers, volumes, images
 
 # ── Testing ──────────────────────────────────────────────
 test: ## Run all tests
-	pnpm test
+	npm test
 
 test-api: ## Run API tests only
-	pnpm --filter @eyeonchess/api test
+	npm test --workspace=@eyeonchess/api
 
 test-web: ## Run web tests only
-	pnpm --filter @eyeonchess/web test
+	npm test --workspace=@eyeonchess/web
 
 test-chess: ## Run shared chess package tests
-	pnpm --filter @eyeonchess/chess test
+	npm test --workspace=@eyeonchess/chess
 
 test-coverage: ## Run all tests with coverage
-	pnpm test:coverage
+	npm run test:coverage
 
 test-watch: ## Run tests in watch mode
-	pnpm --filter @eyeonchess/api test:watch
+	npm run test:watch --workspace=@eyeonchess/api
 
 # ── Linting & Formatting ─────────────────────────────────
 lint: ## Run all linters (TypeScript + ESLint)
-	pnpm lint
-	pnpm lint:eslint
+	npm run lint
+	npm run lint:eslint
 
 lint-fix: ## Auto-fix ESLint issues
-	pnpm lint:eslint:fix
+	npm run lint:eslint:fix
 
 format: ## Format all files with Prettier
-	pnpm format
+	npm run format
 
 format-check: ## Check formatting without changes
-	pnpm format:check
+	npm run format:check
 
 changelog: ## Generate CHANGELOG.md from conventional commits
-	pnpm changelog
+	npm run changelog
 
 # ── Utilities ────────────────────────────────────────────
 install: ## Install dependencies locally (for IDE support)
-	pnpm install
+	npm install
 
 shell-api: ## Open shell in API container
 	$(DEV_COMPOSE) exec api sh

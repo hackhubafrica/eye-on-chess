@@ -9,7 +9,7 @@ import {
 import jwt from "jsonwebtoken";
 
 // Mock bcrypt
-vi.mock("bcrypt", () => ({
+vi.mock("bcryptjs", () => ({
   default: {
     hash: vi.fn().mockResolvedValue("$2b$10$hashedpassword"),
     compare: vi.fn().mockResolvedValue(true),
@@ -33,7 +33,7 @@ vi.mock("../lib/jwt.js", () => ({
 }));
 
 import { authRoutes } from "./auth.js";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 
 describe("authRoutes", () => {
   let app: FastifyInstance;
